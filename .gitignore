@@ -34,6 +34,9 @@ htmlcov/
 
 # Local-only Dockerfiles (contain proprietary SDK references)
 Dockerfile.local
+# Digilent packages (proprietary, must not be committed)
+debs/
+*.deb
 captures/
 references/
 

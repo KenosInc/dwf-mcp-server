@@ -39,25 +39,11 @@ ENV PATH="/app/.venv/bin:$PATH"
 # Digilent Adept 2 Runtime and WaveForms SDK (libdwf.so) are proprietary
 # and NOT included in this image.
 #
-# Users should create a derived Dockerfile to add them:
-#   FROM ghcr.io/kenosinc/dwf-mcp-server:latest
-#   ARG ADEPT_VERSION=2.27.9
-#   ARG WAVEFORMS_VERSION=3.24.4
-#   RUN apt-get update \
-#       && apt-get install -y --no-install-recommends curl \
-#       && ARCH="$(dpkg --print-architecture)" \
-#       && curl -fsSL "https://files.digilent.com/Software/Adept2%20Runtime/${ADEPT_VERSION}/digilent.adept.runtime_${ADEPT_VERSION}-${ARCH}.deb" \
-#          -o /tmp/adept-runtime.deb \
-#       && curl -fsSL "https://files.digilent.com/Software/Waveforms/${WAVEFORMS_VERSION}/digilent.waveforms_${WAVEFORMS_VERSION}_${ARCH}.deb" \
-#          -o /tmp/waveforms.deb \
-#       && (apt-get install -y --no-install-recommends /tmp/adept-runtime.deb /tmp/waveforms.deb || true) \
-#       && for cmd in xdg-desktop-menu xdg-icon-resource xdg-mime; do \
-#            printf '#!/bin/sh\nexit 0\n' > "/usr/bin/$cmd" && chmod +x "/usr/bin/$cmd"; \
-#          done \
-#       && dpkg --configure -a \
-#       && apt-get purge -y curl && apt-get autoremove -y \
-#       && rm -f /tmp/adept-runtime.deb /tmp/waveforms.deb \
-#       && rm -rf /var/lib/apt/lists/*
+# Users should create a derived image that installs them from .deb packages
+# downloaded with a web browser (files.digilent.com rejects non-browser
+# clients). See README.md "Installation" for the Dockerfile, which pins the
+# versions with ADEPT_VERSION / WAVEFORMS_VERSION build args and stubs
+# xdg-* and udevadm for the packages' post-install scripts.
 
 LABEL io.modelcontextprotocol.server.name="io.github.KenosInc/dwf-mcp-server"
 

@@ -5,7 +5,7 @@
       "args": [
         "run", "-i", "--rm",
         "--device=/dev/bus/usb",
-        "dwf-mcp-server",
+        "dwf-mcp-server:local",
         "dwf-mcp-server"
       ]
     }
