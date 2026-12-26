@@ -32,45 +32,66 @@ The public Docker image **does not bundle any Digilent proprietary software**
 (Adept 2 Runtime, WaveForms SDK / `libdwf.so`). You must create a derived image
 that adds them.
 
-### 1. Create a derived Dockerfile
+### 1. Download the Digilent packages
 
-Create a file named `Dockerfile.dwf`:
+Download the Linux `.deb` packages of the **Adept 2 Runtime** and **WaveForms**
+from Digilent with a web browser, and put them in a `debs/` directory next to
+your derived Dockerfile:
+
+```text
+debs/
+├── digilent.adept.runtime_2.30.4_amd64.deb
+└── digilent.waveforms_3.25.1_amd64.deb
+```
+
+`files.digilent.com` rejects non-browser clients, so downloading these files
+with `curl` inside `docker build` usually fails. The packages are proprietary:
+do not commit them (this repository ignores `debs/` and `*.deb`).
+
+### 2. Create a derived Dockerfile
+
+Create a file named `Dockerfile.dwf`. Pass other versions or architectures
+with `--build-arg` (for example `--build-arg WAVEFORMS_VERSION=3.24.4`); the
+file names in `debs/` must match.
 
 ```dockerfile
 FROM ghcr.io/kenosinc/dwf-mcp-server:latest
 
-ARG ADEPT_VERSION=2.27.9
-ARG WAVEFORMS_VERSION=3.24.4
-RUN ARCH="$(dpkg --print-architecture)" \
-    && apt-get update \
-    && apt-get install -y --no-install-recommends curl \
-    && curl -fsSL "https://files.digilent.com/Software/Adept2%20Runtime/${ADEPT_VERSION}/digilent.adept.runtime_${ADEPT_VERSION}-${ARCH}.deb" \
-       -o /tmp/adept-runtime.deb \
-    && curl -fsSL "https://files.digilent.com/Software/Waveforms/${WAVEFORMS_VERSION}/digilent.waveforms_${WAVEFORMS_VERSION}_${ARCH}.deb" \
-       -o /tmp/waveforms.deb \
-    && (apt-get install -y --no-install-recommends /tmp/adept-runtime.deb /tmp/waveforms.deb || true) \
-    && for cmd in xdg-desktop-menu xdg-icon-resource xdg-mime; do \
+ARG ADEPT_VERSION=2.30.4
+ARG WAVEFORMS_VERSION=3.25.1
+ARG DEB_ARCH=amd64
+
+COPY debs/digilent.adept.runtime_${ADEPT_VERSION}_${DEB_ARCH}.deb \
+     debs/digilent.waveforms_${WAVEFORMS_VERSION}_${DEB_ARCH}.deb \
+     /tmp/digilent/
+
+# The packages' post-install scripts call desktop and udev tools that do not
+# exist in a container. Stub them so `dpkg --configure` can finish.
+RUN apt-get update \
+    && (apt-get install -y --no-install-recommends /tmp/digilent/*.deb || true) \
+    && for cmd in xdg-desktop-menu xdg-icon-resource xdg-mime udevadm; do \
          printf '#!/bin/sh\nexit 0\n' > "/usr/bin/$cmd" && chmod +x "/usr/bin/$cmd"; \
        done \
     && dpkg --configure -a \
-    && apt-get purge -y curl \
-    && apt-get autoremove -y \
-    && rm -f /tmp/adept-runtime.deb /tmp/waveforms.deb \
-    && rm -rf /var/lib/apt/lists/*
+    && rm -rf /tmp/digilent /var/lib/apt/lists/*
 ```
 
-### 2. Build the image
+### 3. Build the image
+
+Tag the derived image `dwf-mcp-server:local`. Keeping it apart from
+`dwf-mcp-server:latest` avoids overwriting an image built from this
+repository's own `Dockerfile` (which has no Digilent software).
 
 ```bash
-docker build -f Dockerfile.dwf -t dwf-mcp-server .
+docker build -f Dockerfile.dwf -t dwf-mcp-server:local .
 ```
 
-### 3. Configure your MCP client
+### 4. Configure your MCP client
 
 #### Claude Code
 
 ```bash
-claude mcp add dwf -- docker run -i --rm --privileged dwf-mcp-server
+claude mcp add dwf -- docker run -i --rm --privileged dwf-mcp-server:local
 ```
 
 #### Claude Desktop
@@ -85,7 +106,7 @@ Add to `claude_desktop_config.json`:
       "args": [
         "run", "-i", "--rm",
         "--privileged",
-        "dwf-mcp-server"
+        "dwf-mcp-server:local"
       ]
     }
   }
