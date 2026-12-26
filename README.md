@@ -50,7 +50,8 @@ do not commit them (this repository ignores `debs/` and `*.deb`).
 
 ### 2. Create a derived Dockerfile
 
-Create a file named `Dockerfile.dwf`. Pass other versions or architectures
+Create a file named `Dockerfile.dwf` (requires BuildKit, the default builder
+since Docker 23). Pass other versions or architectures
 with `--build-arg` (for example `--build-arg WAVEFORMS_VERSION=3.24.4`); the
 file names in `debs/` must match.
 
@@ -61,19 +62,21 @@ ARG ADEPT_VERSION=2.30.4
 ARG WAVEFORMS_VERSION=3.25.1
 ARG DEB_ARCH=amd64
 
-COPY debs/digilent.adept.runtime_${ADEPT_VERSION}_${DEB_ARCH}.deb \
-     debs/digilent.waveforms_${WAVEFORMS_VERSION}_${DEB_ARCH}.deb \
-     /tmp/digilent/
-
-# The packages' post-install scripts call desktop and udev tools that do not
-# exist in a container. Stub them so `dpkg --configure` can finish.
-RUN apt-get update \
-    && (apt-get install -y --no-install-recommends /tmp/digilent/*.deb || true) \
+# The packages are bind-mounted only for this RUN step, so the proprietary
+# .deb files never end up in an image layer. The post-install scripts call
+# desktop and udev tools that do not exist in a container: stub them so
+# `dpkg --configure` can finish.
+RUN --mount=type=bind,source=debs,target=/tmp/digilent \
+    apt-get update \
+    && (apt-get install -y --no-install-recommends \
+          "/tmp/digilent/digilent.adept.runtime_${ADEPT_VERSION}_${DEB_ARCH}.deb" \
+          "/tmp/digilent/digilent.waveforms_${WAVEFORMS_VERSION}_${DEB_ARCH}.deb" || true) \
     && for cmd in xdg-desktop-menu xdg-icon-resource xdg-mime udevadm; do \
          printf '#!/bin/sh\nexit 0\n' > "/usr/bin/$cmd" && chmod +x "/usr/bin/$cmd"; \
        done \
     && dpkg --configure -a \
-    && rm -rf /tmp/digilent /var/lib/apt/lists/*
+    && dpkg -s digilent.adept.runtime digilent.waveforms > /dev/null \
+    && rm -rf /var/lib/apt/lists/*
 ```
 
 ### 3. Build the image
